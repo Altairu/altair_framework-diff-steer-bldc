@@ -1,0 +1,26 @@
+# ROS2 build artifacts
+build/
+install/
+log/
+
+# Python artifacts
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Runtime / Local configuration
+network_config.json
+.antigravitycli/
+
+# OS & Editor generated files
+.DS_Store
+Thumbs.db
+wiki_setup/
+altair_framework.wiki/
+# Antigravity Deck hooks
+.agents/hooks.json
+.agents/scripts/deck-hook.mjs

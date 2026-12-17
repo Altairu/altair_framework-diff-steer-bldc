@@ -1,0 +1,47 @@
+{
+  "chassis": {
+    "drive_module": "MDD1",
+    "type": "4_MECANUM",
+    "turning_diameter_mm": 300.0,
+    "coord_frame": "ros",
+    "cmd_vel_timeout_sec": 0.5,
+    "motor_mapping": {
+      "lf": "m1",
+      "rf": "m2",
+      "lr": "m3",
+      "rr": "m4"
+    },
+    "motor_inverted": {
+      "lf": false,
+      "rf": false,
+      "lr": false,
+      "rr": false
+    }
+  },
+  "modules": [
+    {
+      "name": "MDD1",
+      "type": "mdd",
+      "base_id": "0x200",
+      "description": "走行用4chモータドライバ",
+      "parameters": {
+        "m1": { "p": 10.0, "i": 0.0, "d": 0.0, "diameter": 100.0, "direction": 1, "mode": 0 },
+        "m2": { "p": 10.0, "i": 0.0, "d": 0.0, "diameter": 100.0, "direction": 1, "mode": 0 },
+        "m3": { "p": 10.0, "i": 0.0, "d": 0.0, "diameter": 100.0, "direction": 1, "mode": 0 },
+        "m4": { "p": 10.0, "i": 0.0, "d": 0.0, "diameter": 100.0, "direction": 1, "mode": 0 }
+      }
+    },
+    {
+      "name": "Servo1",
+      "type": "servo",
+      "base_id": "0x100",
+      "description": "アーム制御用6chサーボ"
+    },
+    {
+      "name": "Solenoid1",
+      "type": "solenoid",
+      "base_id": "0x300",
+      "description": "吸引・ハンド用12ch電磁弁"
+    }
+  ]
+}

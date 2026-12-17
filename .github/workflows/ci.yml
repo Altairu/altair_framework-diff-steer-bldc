@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ros2-build:
+    name: ros2-build (${{ matrix.ros_distro }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ros_distro: [humble, lyrical]
+    container:
+      image: ros:${{ matrix.ros_distro }}-ros-base
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install colcon
+        run: |
+          if ! command -v colcon >/dev/null 2>&1; then
+            apt-get update
+            apt-get install -y --no-install-recommends python3-colcon-common-extensions
+          fi
+
+      - name: Build ROS 2 workspace
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.ros_distro }}/setup.bash
+          colcon build --symlink-install --event-handlers console_direct+
+
+  syntax-check:
+    name: syntax-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Python syntax check
+        run: |
+          python3 -m compileall -q altair_core altair_web_server user_behaviors
+
+      - name: JavaScript syntax check
+        run: |
+          find altair_web_server/frontend/js -path "*/vendor/*" -prune -o -name "*.js" -print0 | xargs -0 -r -n1 node --check
+
+      - name: Shell script syntax check
+        run: |
+          for f in *.sh; do
+            bash -n "$f"
+          done
+
+  docker-build:
+    name: docker-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose config -q
+
+      - name: Build Docker image
+        run: docker build --build-arg ROS_DISTRO=lyrical -t altair_framework:lyrical .
+
+      - name: Smoke test Python dependencies
+        run: |
+          docker run --rm altair_framework:lyrical bash -c "source /opt/ros/lyrical/setup.bash && python3 -c 'import rclpy, fastapi, uvicorn, pydantic, websockets, tf2_ros; print(\"OK\")'"

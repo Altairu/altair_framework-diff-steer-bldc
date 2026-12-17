@@ -1,0 +1,20 @@
+services:
+  altair-lyrical:
+    build: .
+    network_mode: host
+    ipc: host
+    tty: true
+    stdin_open: true
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-42}
+    volumes:
+      - .:/ws
+      - lyrical_build:/ws/build
+      - lyrical_install:/ws/install
+      - lyrical_log:/ws/log
+    command: bash -lc "source /opt/ros/lyrical/setup.bash && colcon build --symlink-install && ./run_standalone.sh --sim"
+
+volumes:
+  lyrical_build:
+  lyrical_install:
+  lyrical_log:

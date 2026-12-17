@@ -1,0 +1,95 @@
+{
+  "chassis": {
+    "type": "3_DIFF_STEER",
+    "coord_frame": "ros",
+    "wheel_diameter_mm": 105.0,
+    "turning_diameter_mm": 438.5,
+    "steer_gear_ratio": 15.3214,
+    "drive_gear_ratio": 10.4464,
+    "steer_kp": 0.008,
+    "steer_deadband_deg": 2.0,
+    "max_steer_cmd": 0.4,
+    "drive_kv": 0.5,
+    "max_drive_cmd": 0.6,
+    "speed_deadband_m_s": 0.01,
+    "cosine_scaling": true,
+    "optimize_steer_angle": true,
+    "cmd_vel_timeout_sec": 0.5,
+    "units": [
+      {
+        "module": "MDD1",
+        "position_deg": 0.0,
+        "steer_offset_deg": 0.0,
+        "steer_encoder_index": 2,
+        "steer_encoder_sign": 1.0,
+        "m1_sign": 1.0,
+        "m2_sign": 1.0,
+        "steer_mix_sign": 1.0,
+        "drive_mix_sign": 1.0
+      },
+      {
+        "module": "MDD2",
+        "position_deg": -120.0,
+        "steer_offset_deg": 0.0,
+        "steer_encoder_index": 2,
+        "steer_encoder_sign": 1.0,
+        "m1_sign": 1.0,
+        "m2_sign": 1.0,
+        "steer_mix_sign": 1.0,
+        "drive_mix_sign": 1.0
+      },
+      {
+        "module": "MDD3",
+        "position_deg": 120.0,
+        "steer_offset_deg": 0.0,
+        "steer_encoder_index": 2,
+        "steer_encoder_sign": 1.0,
+        "m1_sign": 1.0,
+        "m2_sign": 1.0,
+        "steer_mix_sign": 1.0,
+        "drive_mix_sign": 1.0
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "MDD1",
+      "type": "mdd",
+      "protocol": "bldc_pwm",
+      "base_id": "0x200",
+      "description": "前輪(上/12時) 差動独立ステアリングユニット",
+      "pwm": {
+        "neutral_us": 1500,
+        "max_pwm_delta_us": 300,
+        "send_pwm2": true,
+        "motor_signs": [1, 1, 1, 1]
+      }
+    },
+    {
+      "name": "MDD2",
+      "type": "mdd",
+      "protocol": "bldc_pwm",
+      "base_id": "0x204",
+      "description": "右後輪(右下) 差動独立ステアリングユニット",
+      "pwm": {
+        "neutral_us": 1500,
+        "max_pwm_delta_us": 300,
+        "send_pwm2": true,
+        "motor_signs": [1, 1, 1, 1]
+      }
+    },
+    {
+      "name": "MDD3",
+      "type": "mdd",
+      "protocol": "bldc_pwm",
+      "base_id": "0x208",
+      "description": "左後輪(左下) 差動独立ステアリングユニット",
+      "pwm": {
+        "neutral_us": 1500,
+        "max_pwm_delta_us": 300,
+        "send_pwm2": true,
+        "motor_signs": [1, 1, 1, 1]
+      }
+    }
+  ]
+}
