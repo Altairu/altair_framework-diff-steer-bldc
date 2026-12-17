@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Optional, Type
 
 from altair_core.modules.base_module import BaseModulePlugin, MODULE_REGISTRY, register_module
+from altair_core.modules.bldc_pwm_module import BldcPwmClient, BldcPwmModulePlugin
 from altair_core.modules.mdd_module import MddClient, MddModulePlugin
 from altair_core.modules.servo_module import ServoClient, ServoModulePlugin
 from altair_core.modules.solenoid_module import SolenoidClient, SolenoidModulePlugin
@@ -37,6 +38,8 @@ __all__ = [
     "register_module",
     "discover_module_plugins",
     "get_module_plugin_class",
+    "BldcPwmClient",
+    "BldcPwmModulePlugin",
     "MddClient",
     "MddModulePlugin",
     "ServoClient",

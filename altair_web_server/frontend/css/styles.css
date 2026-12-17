@@ -2119,3 +2119,62 @@ body {
   min-height: 16px;
   color: var(--text-muted);
 }
+
+/* BLDC PWM (差動独立ステアリング用) モジュールカード */
+.module-card-bldc_pwm {
+  border-left: 4px solid #0891b2;
+}
+
+.bldc-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bldc-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.bldc-pwm-settings {
+  background: rgba(8, 145, 178, 0.06);
+  border: 1px solid rgba(8, 145, 178, 0.22);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 12px;
+}
+
+.bldc-pwm-settings-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 6px;
+  align-items: end;
+  margin-bottom: 8px;
+}
+
+.bldc-steer-banner {
+  background: rgba(8, 145, 178, 0.10);
+  border: 1px solid rgba(8, 145, 178, 0.30);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bldc-steer-banner-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0e7490;
+}
+
+.bldc-steer-banner-val {
+  font-size: 14px;
+  font-weight: 700;
+  font-family: monospace;
+}

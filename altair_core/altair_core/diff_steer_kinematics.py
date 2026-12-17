@@ -58,9 +58,9 @@ class DiffSteer3Kinematics:
         self.optimize_steer_angle: bool = bool(chassis_cfg.get("optimize_steer_angle", True))
 
         default_units = [
-            {"module": "MDD1", "position_deg": 0.0},
-            {"module": "MDD2", "position_deg": -120.0},
-            {"module": "MDD3", "position_deg": 120.0},
+            {"module": "STEER1", "position_deg": 0.0},
+            {"module": "STEER2", "position_deg": -120.0},
+            {"module": "STEER3", "position_deg": 120.0},
         ]
         raw_units = chassis_cfg.get("units", default_units)
         self.units: List[DiffSteerUnitConfig] = []

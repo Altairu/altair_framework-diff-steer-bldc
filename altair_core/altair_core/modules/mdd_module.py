@@ -1,9 +1,7 @@
-import math
 import struct
 import time
 from typing import List
 from can_msgs.msg import Frame
-from std_msgs.msg import UInt8
 from altair_interfaces.msg import MddCommand, MddFeedback
 from altair_core.modules.base_module import BaseModulePlugin, register_module
 
@@ -18,7 +16,6 @@ class MddClient:
         self.latest_feedback = MddFeedback()
 
         self.cmd_pub = node.create_publisher(MddCommand, f"/altair/{name}/cmd", 10)
-        self.reset_enc_pub = node.create_publisher(UInt8, f"/altair/{name}/reset_encoder", 10)
         self.feedback_sub = node.create_subscription(
             MddFeedback,
             f"/altair/{name}/feedback",
@@ -46,12 +43,6 @@ class MddClient:
         """全4chのモータ目標値を0にして即時停止します。"""
         self.set_targets([0.0, 0.0, 0.0, 0.0])
 
-    def reset_encoders(self, mask: int = 0x0F):
-        """指定ビットマスクのエンコーダをゼロリセットします (0x0Fで全4ch)。"""
-        msg = UInt8()
-        msg.data = int(mask) & 0xFF
-        self.reset_enc_pub.publish(msg)
-
     def get_feedback(self) -> MddFeedback:
         """最新のフィードバックメッセージ (MddFeedback) を返します。"""
         return self.latest_feedback
@@ -64,17 +55,6 @@ class MddModulePlugin(BaseModulePlugin):
     """
     def __init__(self, manager_node, module_config: dict):
         super().__init__(manager_node, module_config)
-        self.protocol = str(module_config.get("protocol", "bldc_pwm")).strip().lower()
-        pwm_cfg = module_config.get("pwm", {})
-        self.neutral_us = int(pwm_cfg.get("neutral_us", 1500))
-        self.max_pwm_delta_us = max(0, min(500, int(pwm_cfg.get("max_pwm_delta_us", 300))))
-        self.send_pwm2 = bool(pwm_cfg.get("send_pwm2", True))
-        raw_signs = pwm_cfg.get("motor_signs", [1, 1, 1, 1])
-        self.motor_signs = [
-            -1.0 if float(raw_signs[i]) < 0 else 1.0
-            for i in range(4)
-        ] if len(raw_signs) >= 4 else [1.0, 1.0, 1.0, 1.0]
-
         self.targets = [0.0, 0.0, 0.0, 0.0]
         self.last_cmd_time = 0.0
         self.param_confirmed = False
@@ -91,10 +71,8 @@ class MddModulePlugin(BaseModulePlugin):
     def setup_ros_interfaces(self):
         cmd_topic = f"/altair/{self.name}/cmd"
         fb_topic = f"/altair/{self.name}/feedback"
-        reset_topic = f"/altair/{self.name}/reset_encoder"
 
         self.create_module_subscription(MddCommand, cmd_topic, self._on_cmd)
-        self.create_module_subscription(UInt8, reset_topic, self._on_reset_encoder)
         self.feedback_pub = self.create_module_publisher(MddFeedback, fb_topic)
 
         # ModuleManager 側の互換辞書にも参照を保持
@@ -110,87 +88,6 @@ class MddModulePlugin(BaseModulePlugin):
         self.last_cmd_time = time.monotonic()
         self.node.mdd_targets[self.name] = self.targets
 
-    def _on_reset_encoder(self, msg: UInt8):
-        """エンコーダリセットコマンドを受信してCANフレームを送信する"""
-        mask = int(msg.data) & 0xFF
-        if mask == 0:
-            mask = 0x0F
-        self.node.can_tx_pub.publish(self.build_encoder_reset_frame(mask))
-
-    def target_to_pulse_us(self, target: float, ch_idx: int) -> int:
-        """目標値(正規化PWM -1.0..1.0 または直接us指定)を安全なPWMパルス幅[us]に変換する"""
-        val = float(target)
-        if not math.isfinite(val) or val == 0.0:
-            return self.neutral_us
-
-        min_us = max(1000, self.neutral_us - self.max_pwm_delta_us)
-        max_us = min(2000, self.neutral_us + self.max_pwm_delta_us)
-        sign = self.motor_signs[ch_idx] if 0 <= ch_idx < 4 else 1.0
-
-        if -1.0 <= val <= 1.0:
-            pulse = self.neutral_us + int(round(val * sign * self.max_pwm_delta_us))
-        elif 900.0 <= val <= 2100.0:
-            pulse = int(round(val))
-        else:
-            pulse = self.neutral_us + int(round(math.copysign(1.0, val) * sign * self.max_pwm_delta_us))
-
-        return max(min_us, min(max_us, pulse))
-
-    def build_encoder_reset_frame(self, mask: int = 0x0F) -> Frame:
-        """エンコーダリセットコマンドフレーム (base_id + 0x10) を生成する"""
-        frame = Frame()
-        frame.header.stamp = self.node.get_clock().now().to_msg()
-        frame.header.frame_id = self.can_channel
-        frame.id = self.base_id + 0x10
-        frame.dlc = 2
-        frame.is_extended = False
-        frame.is_rtr = False
-        frame.data = [0x01, int(mask) & 0xFF, 0, 0, 0, 0, 0, 0]
-        return frame
-
-    def build_emergency_stop_frame(self) -> Frame:
-        """緊急停止コマンドフレーム (base_id + 0x10) を生成する"""
-        frame = Frame()
-        frame.header.stamp = self.node.get_clock().now().to_msg()
-        frame.header.frame_id = self.can_channel
-        frame.id = self.base_id + 0x10
-        frame.dlc = 2
-        frame.is_extended = False
-        frame.is_rtr = False
-        frame.data = [0x02, 0x00, 0, 0, 0, 0, 0, 0]
-        return frame
-
-    def build_neutral_pwm_frames(self) -> List[Frame]:
-        """全チャンネルニュートラル停止(1500us)のPWM指令フレームを生成する"""
-        frames: List[Frame] = []
-        now_msg = self.node.get_clock().now().to_msg()
-        payload1 = struct.pack(
-            "<HHHH", self.neutral_us, self.neutral_us, self.neutral_us, self.neutral_us
-        )
-        f1 = Frame()
-        f1.header.stamp = now_msg
-        f1.header.frame_id = self.can_channel
-        f1.id = self.base_id + 0x20
-        f1.dlc = 8
-        f1.is_extended = False
-        f1.is_rtr = False
-        f1.data = list(payload1)
-        frames.append(f1)
-
-        if self.send_pwm2:
-            payload2 = struct.pack("<HHHH", self.neutral_us, self.neutral_us, 0, 0)
-            f2 = Frame()
-            f2.header.stamp = now_msg
-            f2.header.frame_id = self.can_channel
-            f2.id = self.base_id + 0x21
-            f2.dlc = 8
-            f2.is_extended = False
-            f2.is_rtr = False
-            f2.data = list(payload2)
-            frames.append(f2)
-
-        return frames
-
     def set_targets_direct(self, targets: List[float]):
         """ModuleManager 内部 (cmd_vel 運動学変換など) から直接目標値を更新する"""
         self.targets = [float(t) for t in targets[:4]]
@@ -204,33 +101,6 @@ class MddModulePlugin(BaseModulePlugin):
         if not is_running:
             return []
 
-        now_msg = self.node.get_clock().now().to_msg()
-        if self.protocol == "bldc_pwm":
-            pulses = [self.target_to_pulse_us(self.targets[i], i) for i in range(4)]
-            payload1 = struct.pack("<HHHH", *pulses)
-            f1 = Frame()
-            f1.header.stamp = now_msg
-            f1.header.frame_id = self.can_channel
-            f1.id = self.base_id + 0x20
-            f1.dlc = 8
-            f1.is_extended = False
-            f1.is_rtr = False
-            f1.data = list(payload1)
-            frames = [f1]
-
-            if self.send_pwm2:
-                payload2 = struct.pack("<HHHH", self.neutral_us, self.neutral_us, 0, 0)
-                f2 = Frame()
-                f2.header.stamp = now_msg
-                f2.header.frame_id = self.can_channel
-                f2.id = self.base_id + 0x21
-                f2.dlc = 8
-                f2.is_extended = False
-                f2.is_rtr = False
-                f2.data = list(payload2)
-                frames.append(f2)
-            return frames
-
         targets = self.targets
         try:
             targets_int = [max(-32768, min(32767, int(t * 10))) for t in targets]
@@ -240,7 +110,7 @@ class MddModulePlugin(BaseModulePlugin):
             return []
 
         frame = Frame()
-        frame.header.stamp = now_msg
+        frame.header.stamp = self.node.get_clock().now().to_msg()
         frame.header.frame_id = self.can_channel
         frame.id = self.base_id + 0x20
         frame.dlc = 8

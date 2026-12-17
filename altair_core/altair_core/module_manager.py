@@ -20,6 +20,7 @@ from altair_core.paths import get_config_path
 from altair_core.kinematics import ChassisKinematics
 from altair_core.diff_steer_kinematics import DiffSteer3Kinematics
 from altair_core.modules import BaseModulePlugin, discover_module_plugins, get_module_plugin_class
+from altair_core.modules.bldc_pwm_module import BldcPwmModulePlugin
 from altair_core.modules.mdd_module import MddModulePlugin
 from altair_core.modules.robomas_module import RobomasModulePlugin
 from altair_core.modules.robostride_module import RobStrideModulePlugin
@@ -188,10 +189,11 @@ class ModuleManager(Node):
             self.is_running = False
             sent_rm_zero = set()
             for plugin in self.module_plugins.values():
-                if isinstance(plugin, MddModulePlugin):
+                if isinstance(plugin, BldcPwmModulePlugin):
                     plugin.set_targets_direct([0.0, 0.0, 0.0, 0.0])
-                    if plugin.protocol == "bldc_pwm":
-                        self.can_tx_pub.publish(plugin.build_emergency_stop_frame())
+                    self.can_tx_pub.publish(plugin.build_emergency_stop_frame())
+                elif isinstance(plugin, MddModulePlugin):
+                    plugin.set_targets_direct([0.0, 0.0, 0.0, 0.0])
                     plugin.stop_immediately()
                     if plugin.tx_can_id is not None:
                         key = (plugin.can_channel, plugin.tx_can_id)
@@ -234,7 +236,7 @@ class ModuleManager(Node):
         if self.diff_steer_kinematics is not None:
             for m_name in self.diff_steer_kinematics.get_unit_module_names():
                 plugin = self.module_plugins.get(m_name)
-                if isinstance(plugin, MddModulePlugin):
+                if isinstance(plugin, (BldcPwmModulePlugin, MddModulePlugin)):
                     if not self.cmd_vel_active and (now - plugin.last_cmd_time) < self.manual_override_window_sec:
                         return
             self.latest_cmd_vel = (float(msg.linear.x), float(msg.linear.y), float(msg.angular.z))
@@ -272,7 +274,7 @@ class ModuleManager(Node):
                 if self.diff_steer_kinematics is not None:
                     for m_name in self.diff_steer_kinematics.get_unit_module_names():
                         plugin = self.module_plugins.get(m_name)
-                        if isinstance(plugin, MddModulePlugin):
+                        if isinstance(plugin, (BldcPwmModulePlugin, MddModulePlugin)):
                             plugin.set_targets_direct([0.0, 0.0, 0.0, 0.0])
                     self.latest_cmd_vel = (0.0, 0.0, 0.0)
                 else:
@@ -287,7 +289,7 @@ class ModuleManager(Node):
             steer_angles = {}
             for unit in self.diff_steer_kinematics.units:
                 plugin = self.module_plugins.get(unit.module)
-                if isinstance(plugin, MddModulePlugin):
+                if isinstance(plugin, (BldcPwmModulePlugin, MddModulePlugin)):
                     angles = plugin.feedback_cache.get("angles", [0.0, 0.0, 0.0, 0.0])
                     idx = unit.steer_encoder_index
                     steer_angles[unit.module] = angles[idx] if 0 <= idx < len(angles) else 0.0
@@ -296,7 +298,7 @@ class ModuleManager(Node):
             )
             for m_name, pwms in unit_pwms.items():
                 plugin = self.module_plugins.get(m_name)
-                if isinstance(plugin, MddModulePlugin):
+                if isinstance(plugin, (BldcPwmModulePlugin, MddModulePlugin)):
                     plugin.set_targets_direct(pwms)
 
         active_running = self.is_running and (not self.emergency_stopped)
@@ -470,12 +472,15 @@ class ModuleManager(Node):
                     plugin.reset_pid()
                 elif isinstance(plugin, RobStrideModulePlugin):
                     plugin.force_stop = False
-                elif not isinstance(plugin, MddModulePlugin):
+                elif not isinstance(plugin, (BldcPwmModulePlugin, MddModulePlugin)):
                     for frame in plugin.build_init_frames():
                         self.can_tx_pub.publish(frame)
                         time.sleep(0.02)
 
-            mdd_modules = [m for m in self.config.get('modules', []) if m.get('type') == 'mdd']
+            mdd_modules = [
+                m for m in self.config.get('modules', [])
+                if m.get('type') in ('mdd', 'bldc_pwm')
+            ]
             if not mdd_modules:
                 self.control_start_monotonic = time.monotonic()
                 self.is_running = True
@@ -492,14 +497,14 @@ class ModuleManager(Node):
 
             bldc_mdds = [
                 m for m in mdd_modules
-                if str(m.get('protocol', 'bldc_pwm')).strip().lower() == 'bldc_pwm'
+                if m.get('type') == 'bldc_pwm'
             ]
             legacy_mdds = [
                 m for m in mdd_modules
-                if str(m.get('protocol', 'bldc_pwm')).strip().lower() != 'bldc_pwm'
+                if m.get('type') == 'mdd'
             ]
 
-            # BLDC PWM仕様のMDDには旧PID/モード設定を送らず、ニュートラルPWMを送信して応答を確認する
+            # BLDC PWM仕様の基板には旧PID/モード設定を送らず、ニュートラルPWMを送信して応答を確認する
             if bldc_mdds:
                 for round_num in range(1, 4):
                     pending_bldc = [
@@ -510,7 +515,7 @@ class ModuleManager(Node):
                         break
                     for mod in pending_bldc:
                         plugin = self.module_plugins.get(mod['name'])
-                        if isinstance(plugin, MddModulePlugin):
+                        if isinstance(plugin, BldcPwmModulePlugin):
                             self.mdd_param_sent_at[mod['name']] = time.monotonic()
                             for f in plugin.build_neutral_pwm_frames():
                                 self.can_tx_pub.publish(f)
@@ -520,7 +525,7 @@ class ModuleManager(Node):
                             break
                         for mod in bldc_mdds:
                             plugin = self.module_plugins.get(mod['name'])
-                            if isinstance(plugin, MddModulePlugin):
+                            if isinstance(plugin, BldcPwmModulePlugin):
                                 for f in plugin.build_neutral_pwm_frames():
                                     self.can_tx_pub.publish(f)
                         time.sleep(0.040)

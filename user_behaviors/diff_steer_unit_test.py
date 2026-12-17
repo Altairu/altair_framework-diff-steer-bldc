@@ -16,7 +16,7 @@ from altair_core.base_behavior import AltairBehavior
 
 class DiffSteerUnitTestBehavior(AltairBehavior):
     def on_init(self):
-        self.unit_names = ["MDD1", "MDD2", "MDD3"]
+        self.unit_names = ["STEER1", "STEER2", "STEER3"]
         self.mdds = [self.get_module(n) for n in self.unit_names]
         self.test_pwm = 0.15
         self.step_sec = 1.0

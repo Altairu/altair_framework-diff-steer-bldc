@@ -295,8 +295,8 @@ class VirtualCanNode(Node):
 
                     base_id = int(base_id_str, 16) if base_id_str.lower().startswith("0x") else int(base_id_str)
 
-                    if mod_type == "mdd":
-                        protocol = str(mod.get("protocol", "bldc_pwm")).strip().lower()
+                    if mod_type in ("mdd", "bldc_pwm"):
+                        protocol = "bldc_pwm" if mod_type == "bldc_pwm" else "legacy_pid"
                         self.virtual_mdds[base_id] = VirtualMddState(
                             mod_name, base_id, protocol=protocol,
                             steer_gear_ratio=steer_ratio, drive_gear_ratio=drive_ratio

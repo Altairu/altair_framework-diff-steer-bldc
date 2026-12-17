@@ -70,14 +70,14 @@ class TestDiffSteer3Kinematics(unittest.TestCase):
         self.kin = DiffSteer3Kinematics(self.cfg)
 
     def test_stop_zero_output(self):
-        pwms = self.kin.compute_unit_pwms(0.0, 0.0, 0.0, {"MDD1": 0.0, "MDD2": 0.0, "MDD3": 0.0})
-        for name in ("MDD1", "MDD2", "MDD3"):
+        pwms = self.kin.compute_unit_pwms(0.0, 0.0, 0.0, {"STEER1": 0.0, "STEER2": 0.0, "STEER3": 0.0})
+        for name in ("STEER1", "STEER2", "STEER3"):
             self.assertEqual(pwms[name], [0.0, 0.0, 0.0, 0.0])
 
     def test_forward_x_drive(self):
         # 全輪が0度を向いている状態で前進指令(+X)
-        pwms = self.kin.compute_unit_pwms(0.5, 0.0, 0.0, {"MDD1": 0.0, "MDD2": 0.0, "MDD3": 0.0})
-        for name in ("MDD1", "MDD2", "MDD3"):
+        pwms = self.kin.compute_unit_pwms(0.5, 0.0, 0.0, {"STEER1": 0.0, "STEER2": 0.0, "STEER3": 0.0})
+        for name in ("STEER1", "STEER2", "STEER3"):
             u1, u2, _, _ = pwms[name]
             # ステア誤差0なので u1 == -u2 (純粋駆動)
             self.assertAlmostEqual(u1, 0.25, places=5)
@@ -85,15 +85,15 @@ class TestDiffSteer3Kinematics(unittest.TestCase):
 
     def test_optimize_steer_angle_flip(self):
         # ステア角が180度(真後ろ)を向いているとき、最短角反転でステアは動かさず逆転駆動する
-        pwms = self.kin.compute_unit_pwms(0.5, 0.0, 0.0, {"MDD1": 180.0, "MDD2": -180.0, "MDD3": 180.0})
-        u1, u2, _, _ = pwms["MDD1"]
+        pwms = self.kin.compute_unit_pwms(0.5, 0.0, 0.0, {"STEER1": 180.0, "STEER2": -180.0, "STEER3": 180.0})
+        u1, u2, _, _ = pwms["STEER1"]
         self.assertAlmostEqual(u1, -0.25, places=5)
         self.assertAlmostEqual(u2, 0.25, places=5)
 
     def test_saturation_normalization(self):
         # 大きな指令でも [-1.0, 1.0] に収まること
-        pwms = self.kin.compute_unit_pwms(5.0, 5.0, 5.0, {"MDD1": 90.0, "MDD2": 90.0, "MDD3": 90.0})
-        for name in ("MDD1", "MDD2", "MDD3"):
+        pwms = self.kin.compute_unit_pwms(5.0, 5.0, 5.0, {"STEER1": 90.0, "STEER2": 90.0, "STEER3": 90.0})
+        for name in ("STEER1", "STEER2", "STEER3"):
             self.assertLessEqual(abs(pwms[name][0]), 1.0 + 1e-9)
             self.assertLessEqual(abs(pwms[name][1]), 1.0 + 1e-9)
 
@@ -101,9 +101,9 @@ class TestDiffSteer3Kinematics(unittest.TestCase):
         # 車輪1回転/秒 = 0.105 * pi m/s。モーター1は +drive_gear_ratio, モーター2は -drive_gear_ratio
         g = self.cfg["chassis"]["drive_gear_ratio"]
         fbs = {
-            "MDD1": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
-            "MDD2": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
-            "MDD3": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
+            "STEER1": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
+            "STEER2": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
+            "STEER3": ([0.0, 0.0, 0.0, 0.0], [g, -g, 0.0, 0.0]),
         }
         vx, vy, omega = self.kin.compute_forward_from_units(fbs)
         self.assertAlmostEqual(vx, math.pi * 0.105, places=4)

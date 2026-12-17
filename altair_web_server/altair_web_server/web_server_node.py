@@ -25,7 +25,7 @@ from altair_core.paths import (
 )
 
 # ROS2 メッセージ・サービス
-from std_msgs.msg import String, Empty
+from std_msgs.msg import String, Empty, UInt8
 from sensor_msgs.msg import Joy
 from can_msgs.msg import Frame
 from altair_interfaces.msg import (
@@ -170,6 +170,17 @@ class WebServerROSNode(Node):
                             self.make_mdd_feedback_callback(name), 10,
                             callback_group=self.callback_group
                         )
+                elif module['type'] == 'bldc_pwm':
+                    name = module['name']
+                    topic = f"/altair/{name}/feedback"
+
+                    if topic not in self.mdd_feedbacks:
+                        self.get_logger().info(f"[WebNode] BLDC PWMフィードバック購読を開始: {topic}")
+                        self.mdd_feedbacks[topic] = self.create_subscription(
+                            MddFeedback, topic,
+                            self.make_bldc_pwm_feedback_callback(name), 10,
+                            callback_group=self.callback_group
+                        )
                 elif module['type'] == 'robomas':
                     name = module['name']
                     topic = f"/altair/{name}/feedback"
@@ -212,6 +223,27 @@ class WebServerROSNode(Node):
                 return
             telemetry_data = {
                 "type": "mdd_feedback",
+                "name": name,
+                "data": {
+                    "limit_switches": [bool(x) for x in msg.limit_switches],
+                    "error_code": int(msg.error_code),
+                    "system_status": int(msg.system_status),
+                    "angles": [float(x) for x in msg.angles],
+                    "speeds": [float(x) for x in msg.speeds]
+                }
+            }
+            asyncio.run_coroutine_threadsafe(
+                manager.broadcast(telemetry_data),
+                self.loop
+            )
+        return callback
+
+    def make_bldc_pwm_feedback_callback(self, name):
+        def callback(msg):
+            if not manager.active_connections:
+                return
+            telemetry_data = {
+                "type": "bldc_pwm_feedback",
                 "name": name,
                 "data": {
                     "limit_switches": [bool(x) for x in msg.limit_switches],
@@ -427,6 +459,15 @@ class WebServerROSNode(Node):
 
         msg = MddCommand()
         msg.targets = [float(t) for t in targets]
+        self.publishers_dict[topic].publish(msg)
+
+    def publish_bldc_pwm_reset_encoder(self, name, mask=0x0F):
+        topic = f"/altair/{name}/reset_encoder"
+        if topic not in self.publishers_dict:
+            self.publishers_dict[topic] = self.create_publisher(UInt8, topic, 10)
+
+        msg = UInt8()
+        msg.data = int(mask) & 0xFF
         self.publishers_dict[topic].publish(msg)
 
     def publish_servo_cmd(self, name, angles):
@@ -1108,8 +1149,10 @@ async def websocket_endpoint(websocket: WebSocket):
             msg_type = msg.get("type")
             name = msg.get("name")
 
-            if msg_type == "mdd_cmd":
+            if msg_type in ("mdd_cmd", "bldc_pwm_cmd"):
                 ros_node.publish_mdd_cmd(name, msg.get("targets", []))
+            elif msg_type == "bldc_pwm_reset_encoder":
+                ros_node.publish_bldc_pwm_reset_encoder(name, int(msg.get("mask", 0x0F)))
             elif msg_type == "servo_cmd":
                 ros_node.publish_servo_cmd(name, msg.get("angles", []))
             elif msg_type == "solenoid_cmd":

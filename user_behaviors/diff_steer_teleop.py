@@ -15,7 +15,7 @@ from altair_core.base_behavior import AltairBehavior
 
 class DiffSteerTeleopBehavior(AltairBehavior):
     def on_init(self):
-        self.mdds = [self.get_module("MDD1"), self.get_module("MDD2"), self.get_module("MDD3")]
+        self.mdds = [self.get_module("STEER1"), self.get_module("STEER2"), self.get_module("STEER3")]
         self.deadzone = 0.12
         self.max_linear_m_s = 0.8
         self.max_omega_rad_s = 1.5

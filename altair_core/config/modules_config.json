@@ -17,7 +17,7 @@
     "cmd_vel_timeout_sec": 0.5,
     "units": [
       {
-        "module": "MDD1",
+        "module": "STEER1",
         "position_deg": 0.0,
         "steer_offset_deg": 0.0,
         "steer_encoder_index": 2,
@@ -28,7 +28,7 @@
         "drive_mix_sign": 1.0
       },
       {
-        "module": "MDD2",
+        "module": "STEER2",
         "position_deg": -120.0,
         "steer_offset_deg": 0.0,
         "steer_encoder_index": 2,
@@ -39,7 +39,7 @@
         "drive_mix_sign": 1.0
       },
       {
-        "module": "MDD3",
+        "module": "STEER3",
         "position_deg": 120.0,
         "steer_offset_deg": 0.0,
         "steer_encoder_index": 2,
@@ -53,9 +53,8 @@
   },
   "modules": [
     {
-      "name": "MDD1",
-      "type": "mdd",
-      "protocol": "bldc_pwm",
+      "name": "STEER1",
+      "type": "bldc_pwm",
       "base_id": "0x200",
       "description": "前輪(上/12時) 差動独立ステアリングユニット",
       "pwm": {
@@ -66,9 +65,8 @@
       }
     },
     {
-      "name": "MDD2",
-      "type": "mdd",
-      "protocol": "bldc_pwm",
+      "name": "STEER2",
+      "type": "bldc_pwm",
       "base_id": "0x204",
       "description": "右後輪(右下) 差動独立ステアリングユニット",
       "pwm": {
@@ -79,9 +77,8 @@
       }
     },
     {
-      "name": "MDD3",
-      "type": "mdd",
-      "protocol": "bldc_pwm",
+      "name": "STEER3",
+      "type": "bldc_pwm",
       "base_id": "0x208",
       "description": "左後輪(左下) 差動独立ステアリングユニット",
       "pwm": {

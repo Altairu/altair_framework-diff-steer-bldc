@@ -206,6 +206,10 @@ document.addEventListener("DOMContentLoaded", () => {
         updateMddCardFeedback(msg.name, data);
         break;
 
+      case "bldc_pwm_feedback":
+        updateBldcPwmCardFeedback(msg.name, data);
+        break;
+
       case "robomas_feedback":
         updateRobomasCardFeedback(msg.name, data);
         break;
@@ -1091,6 +1095,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (mod.type === "mdd") {
         contentHtml = renderMddCardHtml(mod);
+      } else if (mod.type === "bldc_pwm") {
+        contentHtml = renderBldcPwmCardHtml(mod);
       } else if (mod.type === "servo") {
         contentHtml = renderServoCardHtml(mod);
       } else if (mod.type === "solenoid") {
@@ -1118,7 +1124,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <h2>${mod.name}</h2>
             <div class="module-meta-info" style="margin-bottom: 2px;">
               <span>ID: ${mod.base_id}</span>
-              <span>Type: ${mod.type.toUpperCase()}</span>
+              <span>Type: ${mod.type === "bldc_pwm" ? "BLDC PWM" : mod.type.toUpperCase()}</span>
               ${chBadge}
             </div>
             <!-- UI操作送信トグルスイッチ -->
@@ -1149,6 +1155,91 @@ document.addEventListener("DOMContentLoaded", () => {
       // イベントリスナーの動的設定
       bindCardEvents(mod);
     });
+  }
+
+  // --- BLDC PWM (差動独立ステアリング用) カードレンダリング ---
+  function renderBldcPwmCardHtml(mod) {
+    const pwmCfg = mod.pwm || {};
+    const neutralUs = parseInt(pwmCfg.neutral_us ?? 1500, 10);
+    const maxDelta = parseInt(pwmCfg.max_pwm_delta_us ?? 300, 10);
+    const signs = Array.isArray(pwmCfg.motor_signs) ? pwmCfg.motor_signs : [1, 1, 1, 1];
+    const m1Sign = Number(signs[0] ?? 1) < 0 ? -1 : 1;
+    const m2Sign = Number(signs[1] ?? 1) < 0 ? -1 : 1;
+
+    let slidersHtml = "";
+    for (let i = 1; i <= 2; i++) {
+      slidersHtml += `
+        <div class="control-slider-group mt-2">
+          <div class="slider-label-row" style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="slider-name">M${i} PWM</span>
+            <div style="display: flex; align-items: center; gap: 4px;">
+              <button class="btn btn-secondary btn-xs btn-bldc-adjust" data-module="${mod.name}" data-motor="${i}" data-action="minus" style="padding: 0; width: 16px; height: 16px; font-size: 10px; line-height: 1; font-weight: bold;">-</button>
+              <span class="slider-val" id="val-${mod.name}-bldc-m${i}" style="min-width: 96px; text-align: center; font-weight: 500; font-family: monospace;">${neutralUs} us (0.00)</span>
+              <button class="btn btn-secondary btn-xs btn-bldc-adjust" data-module="${mod.name}" data-motor="${i}" data-action="plus" style="padding: 0; width: 16px; height: 16px; font-size: 10px; line-height: 1; font-weight: bold;">+</button>
+            </div>
+          </div>
+          <input type="range" class="custom-range range-bldc-pwm" data-module="${mod.name}" data-motor="${i}"
+                 min="-1" max="1" step="0.02" value="0" id="range-${mod.name}-bldc-m${i}">
+        </div>`;
+    }
+
+    return `
+      <div class="bldc-status-row">
+        <span class="badge badge-warning" id="badge-${mod.name}-bldc-status">停止中</span>
+        <span class="badge badge-secondary" id="badge-${mod.name}-bldc-err" style="display: none;">ERR: 0x00</span>
+      </div>
+
+      <div class="mdd-sliders">
+        ${slidersHtml}
+      </div>
+
+      <div class="bldc-action-row">
+        <button type="button" class="btn btn-secondary btn-xs btn-bldc-stop" data-module="${mod.name}">停止 (${neutralUs}us)</button>
+        <button type="button" class="btn btn-secondary btn-xs btn-bldc-reset-enc" data-module="${mod.name}">エンコーダリセット</button>
+      </div>
+
+      <div class="bldc-pwm-settings">
+        <h4 style="font-size: 12px; margin-bottom: 8px; font-weight: 600;">PWM 安全設定</h4>
+        <div class="bldc-pwm-settings-grid">
+          <label style="font-size: 11px;">Max ΔPWM [us]
+            <input type="number" class="form-input form-input-sm input-bldc-max-delta" data-module="${mod.name}" min="50" max="500" step="10" value="${maxDelta}">
+          </label>
+          <label style="font-size: 11px;">M1 符号
+            <select class="form-input form-input-sm select-bldc-sign" data-module="${mod.name}" data-motor="1">
+              <option value="1" ${m1Sign >= 0 ? "selected" : ""}>+</option>
+              <option value="-1" ${m1Sign < 0 ? "selected" : ""}>-</option>
+            </select>
+          </label>
+          <label style="font-size: 11px;">M2 符号
+            <select class="form-input form-input-sm select-bldc-sign" data-module="${mod.name}" data-motor="2">
+              <option value="1" ${m2Sign >= 0 ? "selected" : ""}>+</option>
+              <option value="-1" ${m2Sign < 0 ? "selected" : ""}>-</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" class="btn btn-primary btn-xs btn-bldc-save-settings" data-module="${mod.name}" style="width: 100%;">設定を保存</button>
+      </div>
+
+      <div class="bldc-steer-banner">
+        <span class="bldc-steer-banner-title">ENC3 (Steer / 車輪向き)</span>
+        <span class="bldc-steer-banner-val" id="lbl-${mod.name}-bldc-enc3">0.0° / 0.00 rps</span>
+      </div>
+
+      <div class="mdd-params-grid mt-2">
+        <div class="mdd-param-item">ENC1 (M1): <span id="lbl-${mod.name}-bldc-enc1">0.0° / 0.00</span></div>
+        <div class="mdd-param-item">ENC2 (M2): <span id="lbl-${mod.name}-bldc-enc2">0.0° / 0.00</span></div>
+      </div>
+
+      <div class="switches-section mt-3">
+        <h4 style="font-size: 12px; margin-bottom: 6px; font-weight: 600;">Limit Switches</h4>
+        <div class="switches-row">
+          <div class="sw-indicator" id="sw-${mod.name}-1">SW 1</div>
+          <div class="sw-indicator" id="sw-${mod.name}-2">SW 2</div>
+          <div class="sw-indicator" id="sw-${mod.name}-3">SW 3</div>
+          <div class="sw-indicator" id="sw-${mod.name}-4">SW 4</div>
+        </div>
+      </div>
+    `;
   }
 
   // --- MDDカードレンダリング ---
@@ -1527,6 +1618,21 @@ document.addEventListener("DOMContentLoaded", () => {
                 targets: [0, 0, 0, 0]
               }));
             }
+          } else if (mod.type === "bldc_pwm") {
+            const neutralUs = parseInt(mod.pwm?.neutral_us ?? 1500, 10);
+            for (let i = 1; i <= 2; i++) {
+              const slider = document.getElementById(`range-${mod.name}-bldc-m${i}`);
+              const valEl = document.getElementById(`val-${mod.name}-bldc-m${i}`);
+              if (slider) slider.value = 0;
+              if (valEl) valEl.textContent = `${neutralUs} us (0.00)`;
+            }
+            if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+              state.ws.send(JSON.stringify({
+                type: "bldc_pwm_cmd",
+                name: mod.name,
+                targets: [0, 0, 0, 0]
+              }));
+            }
           } else if (mod.type === "servo") {
             // サーボは中央（90度）にリセット
             for (let i = 1; i <= 6; i++) {
@@ -1564,7 +1670,109 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
 
-    if (mod.type === "mdd") {
+    if (mod.type === "bldc_pwm") {
+      const sendBldcCmd = () => {
+        if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+        const m1 = parseFloat(document.getElementById(`range-${mod.name}-bldc-m1`)?.value ?? 0);
+        const m2 = parseFloat(document.getElementById(`range-${mod.name}-bldc-m2`)?.value ?? 0);
+        state.ws.send(JSON.stringify({
+          type: "bldc_pwm_cmd",
+          name: mod.name,
+          targets: [m1, m2, 0, 0]
+        }));
+      };
+
+      const updateBldcLabel = (motorIdx, normVal) => {
+        const pwmCfg = mod.pwm || {};
+        const neutralUs = parseInt(pwmCfg.neutral_us ?? 1500, 10);
+        const maxDelta = parseInt(pwmCfg.max_pwm_delta_us ?? 300, 10);
+        const signs = Array.isArray(pwmCfg.motor_signs) ? pwmCfg.motor_signs : [1, 1, 1, 1];
+        const sign = Number(signs[motorIdx - 1] ?? 1) < 0 ? -1 : 1;
+        const us = Math.round(neutralUs + normVal * sign * maxDelta);
+        const valEl = document.getElementById(`val-${mod.name}-bldc-m${motorIdx}`);
+        if (valEl) {
+          valEl.textContent = `${us} us (${normVal.toFixed(2)})`;
+        }
+      };
+
+      document.querySelectorAll(`.range-bldc-pwm[data-module="${mod.name}"]`).forEach(slider => {
+        slider.addEventListener("input", (e) => {
+          const motorIdx = parseInt(e.target.getAttribute("data-motor"), 10);
+          updateBldcLabel(motorIdx, parseFloat(e.target.value));
+          if (state.moduleSendToggles[mod.name]) {
+            sendBldcCmd();
+          }
+        });
+      });
+
+      document.querySelectorAll(`.btn-bldc-adjust[data-module="${mod.name}"]`).forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          const motorIdx = parseInt(e.currentTarget.getAttribute("data-motor"), 10);
+          const action = e.currentTarget.getAttribute("data-action");
+          const slider = document.getElementById(`range-${mod.name}-bldc-m${motorIdx}`);
+          if (!slider) return;
+          const next = Math.max(-1, Math.min(1, parseFloat(slider.value) + (action === "plus" ? 0.05 : -0.05)));
+          slider.value = next.toFixed(2);
+          updateBldcLabel(motorIdx, next);
+          if (state.moduleSendToggles[mod.name]) {
+            sendBldcCmd();
+          }
+        });
+      });
+
+      const btnStop = document.querySelector(`.btn-bldc-stop[data-module="${mod.name}"]`);
+      if (btnStop) {
+        btnStop.addEventListener("click", () => {
+          for (let i = 1; i <= 2; i++) {
+            const slider = document.getElementById(`range-${mod.name}-bldc-m${i}`);
+            if (slider) slider.value = 0;
+            updateBldcLabel(i, 0);
+          }
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            state.ws.send(JSON.stringify({
+              type: "bldc_pwm_cmd",
+              name: mod.name,
+              targets: [0, 0, 0, 0]
+            }));
+          }
+        });
+      }
+
+      const btnResetEnc = document.querySelector(`.btn-bldc-reset-enc[data-module="${mod.name}"]`);
+      if (btnResetEnc) {
+        btnResetEnc.addEventListener("click", () => {
+          if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+            state.ws.send(JSON.stringify({
+              type: "bldc_pwm_reset_encoder",
+              name: mod.name,
+              mask: 15
+            }));
+          }
+        });
+      }
+
+      const btnSave = document.querySelector(`.btn-bldc-save-settings[data-module="${mod.name}"]`);
+      if (btnSave) {
+        btnSave.addEventListener("click", async () => {
+          const moduleObj = state.config.modules.find(m => m.name === mod.name);
+          if (!moduleObj) return;
+          const deltaInput = document.querySelector(`.input-bldc-max-delta[data-module="${mod.name}"]`);
+          const s1 = document.querySelector(`.select-bldc-sign[data-module="${mod.name}"][data-motor="1"]`);
+          const s2 = document.querySelector(`.select-bldc-sign[data-module="${mod.name}"][data-motor="2"]`);
+          const maxDelta = Math.max(50, Math.min(500, parseInt(deltaInput?.value ?? 300, 10) || 300));
+          if (!moduleObj.pwm) moduleObj.pwm = { neutral_us: 1500, send_pwm2: true };
+          moduleObj.pwm.max_pwm_delta_us = maxDelta;
+          moduleObj.pwm.motor_signs = [
+            parseInt(s1?.value ?? 1, 10) < 0 ? -1 : 1,
+            parseInt(s2?.value ?? 1, 10) < 0 ? -1 : 1,
+            1,
+            1
+          ];
+          await saveConfigToServer();
+          appendTerminalLog(el.behaviorTerminal, `[SYSTEM] ${mod.name} の PWM 安全設定を保存しました (Max Δ=${maxDelta}us)。`, "system-msg");
+        });
+      }
+    } else if (mod.type === "mdd") {
       // MDDスライダーのドラッグイベント
       const sliders = document.querySelectorAll(`.range-mdd[data-module="${mod.name}"]`);
       sliders.forEach(slider => {
@@ -2343,6 +2551,57 @@ document.addEventListener("DOMContentLoaded", () => {
     pendingMddFeedback.clear();
   }
 
+  function updateBldcPwmCardFeedback(name, data) {
+    for (let i = 0; i < 4; i++) {
+      const swEl = document.getElementById(`sw-${name}-${i + 1}`);
+      if (swEl) {
+        swEl.classList.toggle("active", Boolean(data.limit_switches?.[i]));
+      }
+    }
+    const enc1 = document.getElementById(`lbl-${name}-bldc-enc1`);
+    const enc2 = document.getElementById(`lbl-${name}-bldc-enc2`);
+    const enc3 = document.getElementById(`lbl-${name}-bldc-enc3`);
+    if (enc1) enc1.textContent = `${Number(data.angles?.[0] ?? 0).toFixed(1)}° / ${Number(data.speeds?.[0] ?? 0).toFixed(2)}`;
+    if (enc2) enc2.textContent = `${Number(data.angles?.[1] ?? 0).toFixed(1)}° / ${Number(data.speeds?.[1] ?? 0).toFixed(2)}`;
+    if (enc3) enc3.textContent = `${Number(data.angles?.[2] ?? 0).toFixed(1)}° / ${Number(data.speeds?.[2] ?? 0).toFixed(2)} rps`;
+
+    const statusBadge = document.getElementById(`badge-${name}-bldc-status`);
+    if (statusBadge) {
+      if (data.system_status === 1) {
+        statusBadge.textContent = "出力中";
+        statusBadge.className = "badge badge-success";
+      } else {
+        statusBadge.textContent = "停止中";
+        statusBadge.className = "badge badge-warning";
+      }
+    }
+    const errBadge = document.getElementById(`badge-${name}-bldc-err`);
+    if (errBadge) {
+      const err = Number(data.error_code ?? 0);
+      if (err !== 0) {
+        errBadge.style.display = "inline-block";
+        errBadge.textContent = `ERR: 0x${err.toString(16).toUpperCase().padStart(2, "0")}`;
+        errBadge.className = "badge badge-danger";
+      } else {
+        errBadge.style.display = "none";
+      }
+    }
+
+    if (typeof data.system_status !== "undefined") {
+      state.mddStatuses[name] = data.system_status;
+      if (!state.isSendingParams) {
+        const driveModules = (state.config?.modules || []).filter(m => m.type === "mdd" || m.type === "bldc_pwm");
+        const allRunning = driveModules.length > 0 && driveModules.every(m => state.mddStatuses[m.name] === 1);
+        if (allRunning && state.controlMode !== "CONTROL") {
+          state.controlMode = "CONTROL";
+          if (el.lblControlModeStatus) {
+            el.lblControlModeStatus.innerHTML = 'ステータス: <span class="badge badge-success">制御実行中 (Control Mode)</span>';
+          }
+        }
+      }
+    }
+  }
+
   function updateMddCardFeedback(name, data) {
     pendingMddFeedback.set(name, data);
     if (!mddFeedbackRafScheduled) {
@@ -3042,6 +3301,14 @@ document.addEventListener("DOMContentLoaded", () => {
         } else {
           delete mod.can_channel;
         }
+        if (type === "bldc_pwm" && !mod.pwm) {
+          mod.pwm = {
+            neutral_us: 1500,
+            max_pwm_delta_us: 300,
+            send_pwm2: true,
+            motor_signs: [1, 1, 1, 1]
+          };
+        }
         if (type === "mdd" && !mod.parameters) {
           mod.parameters = {
             m1: { p: 10.0, i: 0.0, d: 0.0, diameter: 100.0, direction: 1, mode: 0 },
@@ -3167,6 +3434,10 @@ document.addEventListener("DOMContentLoaded", () => {
       if (mod.type === "mdd") {
         if (state.ws && state.ws.readyState === WebSocket.OPEN) {
           state.ws.send(JSON.stringify({ type: "mdd_cmd", name: mod.name, targets: [0, 0, 0, 0] }));
+        }
+      } else if (mod.type === "bldc_pwm") {
+        if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+          state.ws.send(JSON.stringify({ type: "bldc_pwm_cmd", name: mod.name, targets: [0, 0, 0, 0] }));
         }
       } else if (mod.type === "solenoid") {
         if (state.ws && state.ws.readyState === WebSocket.OPEN) {
